@@ -1,0 +1,112 @@
+flowchart LR
+    %% =========================================================================
+    %% GADSBY: COMPLETE END-TO-END NLP RETRIEVAL & SEMANTIC SEARCH PIPELINE
+    %% Solid borders = Implemented (Tasks 1-11) | Dashed borders = Proposed (Tasks 12-20)
+    %% =========================================================================
+
+    subgraph S1["01 — TEXT PREPARATION (Q2) [Implemented]"]
+        direction TB
+        RAW["Raw Input: Project Gutenberg HTML<br/>Gadsby by Ernest Vincent Wright (eBook #47342)<br/>280,183 chars | 50,353 words | 2,808 sents | 4 'e' / 0 'E'"]
+        H1["1. HTML Extraction<br/>requests + BeautifulSoup; Ch. I ('If Youth...') to before 'FINIS'<br/>Exclude front/back matter &amp; page anchors"]
+        H2["2. Narrative Cleaning<br/>Strip h2 Roman numerals; preserve 43 chapters (I–XLIII)<br/>961 narrative blocks | 50,313 raw narrative words"]
+        H3["3. Passage Segmentation<br/>Chapter-aware grouping (&gt;=40 words; tails &lt;25 merged)<br/>506 coherent passages (P001–P506) | 0 empty passages"]
+        H4["4. Text Preprocessing (preprocess_text)<br/>Quote/dash split, lowercase, expand n't, strip clitics<br/>Regex [a-z]+ &amp; remove 318 stop words -&gt; 24,589 tokens (3,995 vocab)"]
+        subgraph DUAL["5. Dual-View Storage (corpus_df)"]
+            direction LR
+            D_PROC["Processed Text<br/>Normalized content tokens<br/>(For Lexical Pathway)"]
+            D_ORIG["Original Text<br/>Natural prose &amp; syntax<br/>(For Semantic Pathway)"]
+        end
+        RAW --> H1 --> H2 --> H3 --> H4 --> DUAL
+    end
+
+    subgraph S2["02 — FEATURE REPRESENTATION (Q3)"]
+        direction TB
+        subgraph PA["Pathway A: Lexical Representation [Implemented — Q3 T8–T9 &amp; Q4 T11]"]
+            direction TB
+            L1["Lexical Vectorisation<br/>BoW (CountVectorizer) &amp; L2-Normalized TF-IDF (TfidfVectorizer)<br/>5-passage demo: 5x214 (76.64% sparsity) | Manual log10 IDF (T9)"]
+            L2["Sparse Feature Characteristics<br/>Word occurrence &amp; IDF importance; unit L2 norm<br/>Preserves exact lexical matching"]
+            L_IDX["Lexical TF-IDF Index (X_tfidf_full)<br/>506 x 3,995 sparse matrix | 21,229 nnz | 98.95% sparsity"]
+            L1 --> L2 --> L_IDX
+        end
+        subgraph PB["Pathway B: Semantic Representation [Proposed — Q4 T12]"]
+            direction TB
+            M1["Pre-trained Sentence Transformer [Proposed]<br/>Model: all-MiniLM-L6-v2 on original_text<br/>Subword tokenisation &amp; contextual embedding generation"]
+            M2["Dense Feature Characteristics [Proposed]<br/>Dense contextual vectors; captures semantic similarity<br/>Bridges 'e'-words &amp; lipogrammatic synonyms"]
+            M_IDX["Dense Semantic Index [Proposed]<br/>Dense passage embedding matrix (506 passages)"]
+            M1 --> M2 --> M_IDX
+        end
+    end
+
+    subgraph S3["03 — INFORMATION RETRIEVAL (Q4)"]
+        direction TB
+        UQ["User Natural-Language Query q<br/>(Standard English, may contain 'e'-words)"]
+        QP["Query Processing<br/>Routes query to lexical &amp; semantic encoders"]
+        UQ --> QP
+
+        subgraph R_LEX["Lexical Retrieval Path [Implemented — T11]"]
+            direction TB
+            QE_L["Lexical Query Encoding<br/>preprocess_text(q) + TfidfVectorizer.transform"]
+            RET_L["Model 1: Lexical Retrieval<br/>Cosine Similarity vs. X_tfidf_full"]
+            QE_L --> RET_L
+        end
+
+        subgraph R_SEM["Semantic Retrieval Path [Proposed — T12]"]
+            direction TB
+            QE_S["Semantic Query Encoding [Proposed]<br/>all-MiniLM-L6-v2 query encoding"]
+            RET_S["Model 2: Semantic Retrieval [Proposed]<br/>Cosine Similarity vs. Dense Semantic Index"]
+            QE_S --> RET_S
+        end
+
+        QP --> QE_L
+        QP --> QE_S
+
+        RANK["Ranking &amp; Deterministic Tie-Breaking<br/>Descending cosine similarity; ties broken by novel order (P001-&gt;P506)"]
+        TOPK["Top-K Ranked Passages (Output)<br/>Passage ID | Chapter | Similarity Score | Retrieved Passage Text"]
+
+        RET_L --> RANK
+        RET_S --> RANK
+        RANK --> TOPK
+    end
+
+    subgraph S4["04 — EVALUATION (Q5) [Proposed — Tasks 14–17 &amp; Q6 T19]"]
+        direction TB
+        BQ["1. Benchmark Queries [Proposed — T13]<br/>3 'e'-word semantic evaluation queries"]
+        GT["2. Ground-Truth Relevance [Proposed — T14]<br/>Human-identified relevant passages per query"]
+        EV["3. Retrieval Evaluation [Proposed — T15–T16]<br/>Compare Top-K retrieved passages vs. ground truth"]
+        MET["4. Evaluation Metrics (Top-5) [Proposed]<br/>Precision@5 | Recall@5 | F1@5 | Reciprocal Rank | MRR"]
+        CMP["5. Comparative Analysis [Proposed — T17]<br/>Lexical vs. Semantic; success/failure cases<br/>Impact of Gadsby's lipogrammatic 'e'-omission"]
+        IMP["6. Performance Improvement [Proposed — Q6 T19]<br/>Query expansion, stemming, or hybrid scoring<br/>(Proposed future enhancement)"]
+
+        BQ --> EV
+        GT --> EV
+        EV --> MET --> CMP --> IMP
+    end
+
+    %% Cross-Stage Connections
+    D_PROC --> L1
+    D_ORIG -.-> M1
+    L_IDX --> RET_L
+    M_IDX -.-> RET_S
+    TOPK -.-> EV
+    IMP -.->|"Proposed Iterative Improvement Feedback (Q6 T19)"| QP
+
+    %% Styling (Academic Color System)
+    classDef prep fill:#EFF6FF,stroke:#1D4ED8,stroke-width:1.8px,color:#0F2942
+    classDef dualOut fill:#ECFDF5,stroke:#15803D,stroke-width:1.8px,color:#064E3B
+    classDef lexImpl fill:#F5F3FF,stroke:#6D28D9,stroke-width:1.8px,color:#2E1065
+    classDef semProp fill:#FAF5FF,stroke:#7C3AED,stroke-width:1.8px,stroke-dasharray:6 4,color:#3B0764
+    classDef queryBox fill:#FEF3C7,stroke:#B45309,stroke-width:2px,color:#451A03
+    classDef retImpl fill:#F0FDFA,stroke:#0F766E,stroke-width:1.8px,color:#134E4A
+    classDef retProp fill:#F0FDFA,stroke:#0D9488,stroke-width:1.8px,stroke-dasharray:6 4,color:#134E4A
+    classDef outSuccess fill:#DCFCE7,stroke:#15803D,stroke-width:2.2px,color:#052E16
+    classDef evalProp fill:#FFF7ED,stroke:#C2410C,stroke-width:1.8px,stroke-dasharray:6 4,color:#431407
+
+    class RAW,H1,H2,H3,H4 prep
+    class D_PROC,D_ORIG dualOut
+    class L1,L2,L_IDX lexImpl
+    class M1,M2,M_IDX semProp
+    class UQ,QP queryBox
+    class QE_L,RET_L,RANK retImpl
+    class QE_S,RET_S retProp
+    class TOPK outSuccess
+    class BQ,GT,EV,MET,CMP,IMP evalProp
